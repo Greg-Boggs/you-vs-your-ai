@@ -1,0 +1,145 @@
+<!DOCTYPE html>
+<html lang="en"><head><meta charset="utf-8"><title>You vs Claude</title>
+<meta name="claude:search" content="A playable chess board for a person against Claude. The person drags or taps pieces; Claude gets the position as FEN and move notation and answers with a move. Shows the move list, illegal attempts and the exact prompt and reply for each turn. Teal page with a buff and brick board.">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Familjen+Grotesk:wght@400;600;700&display=swap">
+<link rel="stylesheet" href="pieces.css">
+<style>
+:root{color-scheme:dark;--bg:#0f3a40;--deep:#0a2a2f;--ink:#f8ecd6;--soft:#b9cfca;--lt:#f1dfc0;--dk:#b4573f;--hot:#ffd166}
+*{box-sizing:border-box;min-width:0}
+body{margin:0;background:var(--bg);color:var(--ink);font:16px/1.5 "Familjen Grotesk",system-ui,sans-serif;overflow-x:clip}
+h1{font-size:34px;line-height:1.05;margin:0}h2{font-size:17px;margin:0 0 6px}
+button,select{font:inherit;color:var(--ink);background:var(--deep);border:1px solid #3f6a6c;border-radius:6px;min-height:44px;padding:0 14px;cursor:pointer}
+button:hover:not(:disabled){border-color:var(--hot)}button:disabled{opacity:.45;cursor:default}
+:focus-visible{outline:3px solid var(--hot);outline-offset:2px}
+pre{overflow:auto;white-space:pre-wrap;overflow-wrap:anywhere;background:var(--deep);padding:12px;border-radius:6px;font-size:13px;max-height:340px;margin:6px 0 14px}
+@media (prefers-reduced-motion:reduce){*,*::before,*::after{animation:none!important;transition:none!important}}
+main{max-width:1160px;margin:auto;padding:20px 16px 40px;display:grid;gap:24px;grid-template-columns:minmax(0,1fr)}
+@media(min-width:860px){main{grid-template-columns:minmax(0,min(64vw,86vh)) minmax(280px,1fr)}}
+#board{display:grid;grid-template-columns:repeat(8,minmax(0,1fr));aspect-ratio:1;width:100%;border:8px solid var(--deep);touch-action:none;user-select:none;-webkit-user-select:none}
+.sq{position:relative;border:0;border-radius:0;padding:0;min-height:0;background:var(--lt);color:#7a3626;aspect-ratio:1}
+.sq.d{background:var(--dk);color:#fbe9cd}.sq.last{box-shadow:inset 0 0 0 99px #ffd16680}.sq.sel{box-shadow:inset 0 0 0 5px var(--hot)}
+.sq.chk{box-shadow:inset 0 0 0 99px #e1002f99}
+.sq.can::after{content:"";position:absolute;inset:36%;border-radius:50%;background:#0a2a2fa0}.sq.cap::after{inset:5%;background:none;border:5px solid #0a2a2fa0}
+.sq i{position:absolute;font:600 13px/1 "Familjen Grotesk",sans-serif;pointer-events:none}.sq .r{top:4px;left:4px}.sq .f{bottom:4px;right:4px}
+.pc{position:absolute;inset:3%;background-size:contain;background-repeat:no-repeat;pointer-events:none;z-index:1}.pc.drag{z-index:9}
+#promo{display:flex;gap:8px;align-items:center;margin-top:10px}#promo button{position:relative;width:58px;height:58px}[hidden]{display:none!important}
+aside{display:flex;flex-direction:column;gap:16px}.row{display:flex;flex-wrap:wrap;gap:8px;align-items:center}
+#status{font-size:22px;line-height:1.25;font-weight:600;margin:0}#say{margin:0;color:var(--soft)}#err{margin:0;color:var(--hot)}
+#moves{display:grid;grid-template-columns:3em 1fr 1fr;gap:2px 8px;max-height:240px;overflow:auto;background:var(--deep);border-radius:6px;padding:12px;font-variant-numeric:tabular-nums}
+#moves span:nth-child(3n+1){color:var(--soft)}
+label{display:flex;gap:8px;align-items:center;min-height:44px}input[type=checkbox]{width:20px;height:20px;accent-color:var(--hot)}
+summary{cursor:pointer;min-height:44px;display:flex;align-items:center;font-weight:600}small{font-size:13px;color:var(--soft)}small a{color:inherit}
+</style></head><body>
+<main>
+<section><div id="board" aria-label="Chess board"></div><div id="promo" hidden>Promote to</div></section>
+<aside>
+<h1>You vs Claude</h1>
+<div aria-live="polite"><p id="status">Loading your game…</p><p id="say"></p><p id="err"></p></div>
+<div class="row"><button id="ask" hidden>Ask for Claude’s move</button></div>
+<div id="moves" aria-label="Moves"></div>
+<div class="row"><button id="nw">New game as White</button><button id="nb">New game as Black</button><button id="undo">Take back</button><button id="flip">Flip</button><button id="resign">Resign</button><button id="copy">Copy PGN</button></div>
+<div><h2>Who answers</h2>
+<select id="opp" aria-label="Who answers"><option value="auto">Claude, right away</option></select>
+<label><input type="checkbox" id="list">Give Claude the legal moves</label>
+<label><input type="checkbox" id="snd" checked>Sound</label></div>
+<details><summary>What Claude saw and said</summary><div id="log"></div></details>
+<small>Claude’s moves use your own Claude account. Your games are private to you. Rules: chess.js. Pieces: Colin M.L. Burnett, <a href="https://www.gnu.org/licenses/old-licenses/gpl-2.0.html">GPL v2+</a>.</small>
+</aside></main>
+<script src="chess.js"></script>
+<script>{
+const $=i=>document.getElementById(i),N={p:'pawn',n:'knight',b:'bishop',r:'rook',q:'queen',k:'king'},C={w:'white',b:'black'},MAX=3;
+let db=null,home='',sample=null,G=null,c=new Chess(),sel=null,flip=false,busy=false,gen=0,ctl=null,off=null,bad='',promo=null,ready=false,chain=Promise.resolve();
+const fresh=h=>({started:Date.now(),human:h,moves:[],log:[],say:'',opp:$('opp').value,list:$('list').checked,result:''});
+const plain=o=>JSON.parse(JSON.stringify(o));
+const err=m=>$('err').textContent=m||'';
+function load(g){G=plain(g);c=new Chess();bad='';for(const m of G.moves){if(!c.move(m,{sloppy:true})){bad=m;break}}
+ $('opp').value=G.opp||'auto';$('list').checked=!!G.list}
+function save(){if(!db)return;const id=String(G.started),d=plain(G);d.result=over();chain=chain.then(()=>db.doc(home+'/'+id).set(d)).catch(()=>err('This move could not be saved. Copy the PGN to keep the game.'))}
+function watch(){off&&off();off=null;if(!db)return;const id=String(G.started);
+ off=db.doc(home+'/'+id).onSnapshot(s=>{if(!s.exists||busy||!G||String(G.started)!==id)return;const d=s.data();
+  if(d.moves.length>G.moves.length){load(d);sel=null;draw();sound(!!c.history({verbose:true}).pop()?.captured)}},()=>{})}
+// A wooden knock made in code: a short filtered click plus a low thump. Captures are a double knock.
+let ac=null;try{$('snd').checked=localStorage.getItem('sound')!=='off'}catch{}
+$('snd').onchange=()=>{try{localStorage.setItem('sound',$('snd').checked?'on':'off')}catch{}if($('snd').checked)sound(false)};
+function wake(){try{ac??=new AudioContext();if(ac.state==='suspended')ac.resume().catch(()=>{})}catch{}}
+addEventListener('pointerdown',wake,true);addEventListener('keydown',wake,true);
+function knock(a,t,v){const n=a.createBufferSource(),b=a.createBuffer(1,Math.ceil(a.sampleRate*.05),a.sampleRate),d=b.getChannelData(0),f=a.createBiquadFilter(),g=a.createGain(),o=a.createOscillator(),h=a.createGain();
+ for(let i=0;i<d.length;i++)d[i]=(Math.random()*2-1)*Math.exp(-i/(a.sampleRate*.007));
+ n.buffer=b;f.type='bandpass';f.frequency.value=1500;f.Q.value=1.1;g.gain.value=v*1.6;n.connect(f).connect(g).connect(a.destination);
+ o.frequency.setValueAtTime(240,t);o.frequency.exponentialRampToValueAtTime(110,t+.07);h.gain.setValueAtTime(v*.6,t);h.gain.exponentialRampToValueAtTime(.001,t+.1);o.connect(h).connect(a.destination);
+ n.start(t);o.start(t);o.stop(t+.11)}
+function sound(cap){if(!$('snd').checked||!ac||ac.state==='closed')return;try{const t=ac.currentTime+.01;knock(ac,t,.5);if(cap)knock(ac,t+.07,.75)}catch{}}
+function over(){if(G.result)return G.result;const who=x=>x===G.human?'You win':'Claude wins';
+ if(c.in_checkmate())return who(c.turn()==='w'?'b':'w')+' by checkmate';
+ if(c.in_stalemate())return'Draw by stalemate';if(c.insufficient_material())return'Draw: not enough pieces left';
+ if(c.in_threefold_repetition())return'Draw by repetition';if(c.in_draw())return'Draw by the fifty-move rule';return''}
+const mine=()=>ready&&G&&!bad&&!over()&&!busy&&!promo&&c.turn()===G.human;
+const face=p=>`<span class="pc ${N[p.type]} ${C[p.color]}"></span>`;
+function draw(){const B=$('board'),foc=document.activeElement?.dataset?.s,last=c.history({verbose:true}).pop(),to=sel?c.moves({square:sel,verbose:true}):[];
+ const fs=[...'abcdefgh'],rs=[8,7,6,5,4,3,2,1];if(flip){fs.reverse();rs.reverse()}
+ B.innerHTML=rs.map((r,y)=>fs.map((f,x)=>{const s=f+r,p=c.get(s),t=to.find(m=>m.to===s);
+  const k=['sq',(fs.indexOf(f)+y)%2?'d':'',last&&(last.from===s||last.to===s)?'last':'',p&&p.type==='k'&&p.color===c.turn()&&c.in_check()?'chk':'',sel===s?'sel':'',t?'can':'',t&&(p||t.flags.includes('e'))?'cap':''].join(' ');
+  return`<button class="${k}" data-s="${s}" aria-label="${s}${p?', '+C[p.color]+' '+N[p.type]:''}${t?', can move here':''}">${x?'':`<i class="r">${r}</i>`}${y<7?'':`<i class="f">${f}</i>`}${p?face(p):''}</button>`}).join('')).join('');
+ if(foc)B.querySelector(`[data-s=${foc}]`)?.focus({preventScroll:true});
+ const o=G?over():'',h=c.history(),claude=G&&!o&&!bad&&c.turn()!==G.human;
+ if(G)$('status').textContent=bad?`The saved move “${bad}” is not legal here`:o||(busy?'Claude is thinking…':claude?(G.opp==='chat'?'Claude’s turn. Say “your move” in our chat.':'Claude’s turn'):(c.in_check()?'Check. ':'')+'Your move, as '+(G.human==='w'?'White':'Black'));
+ $('say').textContent=G?.say?'Claude: “'+G.say+'”':'';
+ $('ask').hidden=!(claude&&!busy&&G.opp!=='chat'&&ready);
+ $('moves').replaceChildren(...(h.length?[]:[0]).map(()=>{const e=document.createElement('em');e.style.gridColumn='1/-1';e.textContent='No moves yet';return e}),...h.flatMap((m,i)=>i%2?[m]:[i/2+1+'.',m]).map(t=>{const e=document.createElement('span');e.textContent=t;return e}));
+ $('moves').scrollTop=1e6;$('undo').disabled=!G||!h.some((_,i)=>(i%2?'b':'w')===G.human);$('resign').disabled=!G||!!o;
+ $('log').replaceChildren(...(G?.log||[]).slice().reverse().flatMap(l=>{const t=document.createElement('p'),a=document.createElement('pre'),b=document.createElement('pre');
+  t.textContent=`Move ${Math.floor(l.ply/2)+1}, try ${l.attempt}: ${l.move||'no move found'} (${l.legal?'legal':'illegal'}, ${(l.ms/1000).toFixed(1)} s${l.model?', '+l.model:''})`;a.textContent=l.prompt;b.textContent=l.raw;return[t,a,b]}));
+ if(G&&!G.log.length)$('log').textContent='Nothing yet. Each prompt and reply is kept here.'}
+function play(from,to,p){const m=c.move({from,to,promotion:p});sel=null;if(!m)return draw();sound(!!m.captured);G.moves=c.history();G.say='';err();save();draw();next()}
+function tryMove(a,b){const ms=c.moves({square:a,verbose:true}).filter(m=>m.to===b);if(!ms.length)return false;
+ if(ms[0].promotion){sel=null;promo=[a,b];draw();const P=$('promo');P.replaceChildren('Promote to',...['q','r','b','n'].map(t=>{const e=document.createElement('button');e.ariaLabel=N[t];e.innerHTML=face({type:t,color:G.human});e.onclick=()=>{promo=null;P.hidden=true;play(a,b,t)};return e}));P.hidden=false;P.querySelector('button').focus()}
+ else play(a,b);return true}
+function pick(s){if(!mine())return;if(sel&&sel!==s&&tryMove(sel,s))return;const p=c.get(s);sel=p&&p.color===G.human&&sel!==s?s:null;draw()}
+let D=null;const B=$('board'),at=e=>document.elementFromPoint(e.clientX,e.clientY)?.closest('.sq')?.dataset.s;
+B.addEventListener('pointerdown',e=>{const s=at(e);if(!s||e.button||!mine())return;e.preventDefault();const p=c.get(s);
+ if(p&&p.color===G.human){const was=sel===s;sel=s;draw();D={s,was,x:e.clientX,y:e.clientY,el:B.querySelector(`[data-s=${s}] .pc`)}}else pick(s)});
+addEventListener('pointermove',e=>{if(D){D.el.classList.add('drag');D.el.style.transform=`translate(${e.clientX-D.x}px,${e.clientY-D.y}px)`}});
+addEventListener('pointerup',e=>{if(!D)return;const d=D,t=at(e);D=null;if(t===d.s){if(d.was)sel=null;draw()}else if(!t||!tryMove(d.s,t))draw()});
+addEventListener('pointercancel',()=>{if(D){D=null;draw()}});
+B.addEventListener('click',e=>{if(e.detail===0){const s=e.target.closest('.sq')?.dataset.s;s&&pick(s)}});
+function prompt(failed){const side=c.turn()==='w'?'White':'Black';
+ return`You are playing a chess game as ${side} against a person. Play the strongest move you can find.
+
+Position (FEN): ${c.fen()}
+Moves so far: ${c.pgn()||'(none)'}${G.list?`\nLegal moves: ${c.moves().sort(()=>Math.random()-.5).join(', ')}`:''}${failed.length?`\nYou already tried ${failed.join(', ')}, which is not legal in this position.`:''}
+
+Work out where the pieces stand, look at checks, captures and threats for both sides, and confirm that your move is legal. Then end your reply with exactly these two lines:
+SAY: <one short, friendly remark to your opponent that gives away nothing about your plans>
+MOVE: <your move in standard algebraic notation, such as Nf3>`}
+const grab=(t,k)=>[...t.matchAll(new RegExp('^[*\\s]*'+k+':[*\\s]*(.+?)[*\\s]*$','gim'))].pop()?.[1]||'';
+async function ask(){if(busy||!G||bad||over()||c.turn()===G.human)return;
+ if(!sample){err('Claude can’t answer here. Open this page on claude.ai while signed in.');return draw()}
+ busy=true;err();draw();const my=++gen,failed=[];ctl=new AbortController();
+ try{for(let n=1;n<=MAX;n++){const q=prompt(failed),t0=Date.now(),r=await sample(q,{modelTier:'complex',cache:false,signal:ctl.signal});if(my!==gen)return;
+  const ply=c.history().length,raw=grab(r.text,'MOVE').replace(/[`.]+$|^`|^\d+\.+\s*/g,'').trim(),m=raw?c.move(raw,{sloppy:true}):null;
+  G.log.push({ply,attempt:n,prompt:q,raw:r.text,move:raw,legal:!!m,ms:Date.now()-t0,list:!!G.list,model:r.modelApplied||(r.modelTierApplied?r.modelTierApplied+' tier':'')});
+  if(m){sound(!!m.captured);G.moves=c.history();G.say=grab(r.text,'SAY');save();return}
+  failed.push(raw||'a reply with no MOVE line');save()}
+  err(`Claude gave ${MAX} illegal moves in a row: ${failed.join(', ')}. In a strict benchmark that is a loss. You can ask again.`)
+ }catch(e){if(my===gen)err(e?.code==='not_granted'?'Claude isn’t allowed to answer on this page. Reload and choose Allow to play.':e?.code==='rate_limited'?'Claude is busy. Wait a moment, then ask again.':'Claude’s answer didn’t arrive. Ask again.')}
+ finally{if(my===gen){busy=false;draw()}}}
+function next(){if(G.opp==='auto'&&!over()&&c.turn()!==G.human)ask()}
+function stop(){gen++;ctl?.abort();busy=false;promo=null;$('promo').hidden=true;sel=null;err()}
+function start(h){if(!ready)return;stop();load(fresh(h));flip=h==='b';save();watch();draw();next()}
+$('nw').onclick=()=>start('w');$('nb').onclick=()=>start('b');$('flip').onclick=()=>{flip=!flip;draw()};$('ask').onclick=ask;
+$('undo').onclick=()=>{stop();G.result='';do c.undo();while(c.history().length&&c.turn()!==G.human);G.moves=c.history();bad='';G.say='';save();draw()};
+$('resign').onclick=()=>{stop();G.result='Claude wins, you resigned';save();draw()};
+$('opp').onchange=()=>{if(!G)return;stop();G.opp=$('opp').value;save();draw()};$('list').onchange=()=>{if(G){G.list=$('list').checked;save()}};
+$('copy').onclick=async()=>{const o=over(),r=!o?'*':o.startsWith('Draw')?'1/2-1/2':(o.startsWith('You')===(G.human==='w'))?'1-0':'0-1',t=`[White "${G.human==='w'?'Human':'Claude'}"]\n[Black "${G.human==='w'?'Claude':'Human'}"]\n[Result "${r}"]\n\n${c.pgn()} ${r}`;
+ try{await navigator.clipboard.writeText(t);$('copy').textContent='Copied'}catch{$('copy').textContent='Copy blocked'}setTimeout(()=>$('copy').textContent='Copy PGN',1500)};
+draw();
+(async()=>{const use=n=>Promise.race([Promise.resolve(window.claude?.use(n)).catch(()=>null),new Promise(r=>setTimeout(r,10000,null))]);
+ const sp=use('sample'),up=use('user');db=await use('db')||null;let g=null,failed=false;
+ const user=await up,id=user&&await user.id().catch(()=>null);if(id)home='data/users/'+id;else db=null;
+ if(db&&await user.isOwner().catch(()=>false))$('opp').add(new Option('Claude, in our chat','chat'));
+ if(db)try{const s=await Promise.race([db.collection(home).orderBy('started','desc').limit(1).get(),new Promise((_,j)=>setTimeout(j,10000))]);g=s.docs[0]?.data()}catch{failed=true}
+ load(g||fresh('w'));flip=G.human==='b';sample=await sp||null;ready=true;
+ if(!db)err('Games aren’t saved here. Sign in to claude.ai to keep them.');else if(failed)err('Your saved game didn’t load, so this is a new one. Reload to try again.');
+ watch();draw()})();
+}</script></body></html>
