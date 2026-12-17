@@ -41,7 +41,7 @@ Your games are saved privately for your account. "Copy PGN" lets you take a game
 Thank you to the people whose work this is built on.
 
 - **Piece drawings** are by [Colin M.L. Burnett](https://en.wikipedia.org/wiki/User:Cburnett), [GPL v2 or later](https://www.gnu.org/licenses/old-licenses/gpl-2.0.html).
-- **The piece stylesheet** comes from [chessground](https://github.com/lichess-org/chessground) 9.2.1 by the Lichess team, GPL v3 or later. `pieces.css` is a modified version of its `chessground.cburnett.css`. On 2026-12-16 we renamed the selectors and replaced the header comment.
+- **The piece stylesheet** comes from [chessground](https://github.com/lichess-org/chessground) 9.2.1 by Thibault Duplessis and the Lichess team, GPL v3 or later. `pieces.css` is a modified version of its `chessground.cburnett.css`. On 2026-12-16 we renamed the selectors and replaced the header comment.
 - **The chess rules** come from [chess.js](https://github.com/jhlywa/chess.js) 0.13.4 by Jeff Hlywa, BSD-2-Clause. On 2026-12-16 we changed it to load as a plain script and put its license at the top of the file.
 
 ## License
