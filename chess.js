@@ -1,4 +1,5 @@
 /* chess.js 0.13.4, BSD-2-Clause, (c) 2022 Jeff Hlywa
+   Modified 2026-12-16 by Greg Boggs: exports removed so it loads as a plain script.
 Copyright (c) 2022, Jeff Hlywa (jhlywa@gmail.com)
 All rights reserved.
 
