@@ -4,6 +4,8 @@ Play chess against Claude on a real board. You drag the pieces. Claude gets the 
 
 It's fun to crush Claude at chess. It won our first game and lost the second, after it forgot to take back a knight.
 
+![The board after 3...Bd7, with Claude's remark, the move list and the game controls beside it](screenshot.png)
+
 ## Play
 
 You need a Claude account. This page runs as a claude.ai artifact, so there is no API key and nothing to install. Claude's moves count against your own Claude usage.
