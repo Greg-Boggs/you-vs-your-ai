@@ -4,7 +4,7 @@ The person wants to play chess against you and talk about the games. This repo h
 
 ## 1. Set up the board
 
-1. Publish `index.html`, `chess.js` and `pieces.css` as one artifact titled "You vs Claude". Use your artifact tool and don't change the files. Keep the three files separate.
+1. Publish `index.html`, `chess.js` and `pieces.css` as one artifact titled "You vs your AI". Use your artifact tool and don't change the files. Keep the three files separate.
 2. Declare these capabilities: `{"db": {}, "sample": {}, "user": {}}`. `sample` lets the page ask Claude for moves. `db` and `user` save each player's games privately. If your tool accepts only `db` and `user` when it creates the artifact, declare all three right after.
 3. Tell the person to make a move and to allow the page to use Claude when it asks.
 
